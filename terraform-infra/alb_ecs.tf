@@ -1,3 +1,15 @@
+# --- Secrets Manager (DB Password) ---
+resource "aws_secretsmanager_secret" "db_password" {
+  name                    = "${var.project_name}-db-password"
+  recovery_window_in_days = 0
+  tags                    = { Name = "${var.project_name}-db-password" }
+}
+
+resource "aws_secretsmanager_secret_version" "db_password" {
+  secret_id     = aws_secretsmanager_secret.db_password.id
+  secret_string = var.db_password
+}
+
 # --- ALB Target Group & Listener ---
 resource "aws_lb" "main" {
   name               = "${var.project_name}-alb"
@@ -16,7 +28,7 @@ resource "aws_lb_target_group" "ecs" {
   target_type = "ip"
 
   health_check {
-    path                = "/actuator/health" # 若 Spring Boot 沒開 actuator，可改為 "/"
+    path                = "/actuator/health"
     matcher             = "200"
     interval            = 30
     timeout             = 5
@@ -62,6 +74,20 @@ resource "aws_iam_role_policy_attachment" "ecs_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+resource "aws_iam_role_policy" "ecs_secrets_policy" {
+  name = "${var.project_name}-ecs-secrets-policy"
+  role = aws_iam_role.ecs_execution_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = [aws_secretsmanager_secret.db_password.arn]
+    }]
+  })
+}
+
 # --- ECS Task Definition & Service ---
 resource "aws_ecs_task_definition" "backend" {
   family                   = "${var.project_name}-backend"
@@ -83,8 +109,10 @@ resource "aws_ecs_task_definition" "backend" {
       }]
       environment = [
         { name = "SPRING_DATASOURCE_URL", value = "jdbc:mysql://${aws_db_instance.mysql.endpoint}/${var.db_name}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true" },
-        { name = "SPRING_DATASOURCE_USERNAME", value = var.db_username },
-        { name = "SPRING_DATASOURCE_PASSWORD", value = var.db_password }
+        { name = "SPRING_DATASOURCE_USERNAME", value = var.db_username }
+      ]
+      secrets = [
+        { name = "SPRING_DATASOURCE_PASSWORD", valueFrom = aws_secretsmanager_secret.db_password.arn }
       ]
       logConfiguration = {
         logDriver = "awslogs"
@@ -108,8 +136,8 @@ resource "aws_ecs_service" "backend" {
   health_check_grace_period_seconds = 120
 
   network_configuration {
-    subnets         = [aws_subnet.private_1.id, aws_subnet.private_2.id]
-    security_groups = [aws_security_group.ecs.id]
+    subnets          = [aws_subnet.private_1.id, aws_subnet.private_2.id]
+    security_groups  = [aws_security_group.ecs.id]
     assign_public_ip = false
   }
 
