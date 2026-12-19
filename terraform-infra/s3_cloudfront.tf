@@ -1,6 +1,6 @@
 resource "aws_s3_bucket" "frontend" {
   bucket        = "${var.project_name}-frontend-dist-${var.aws_region}" 
-  force_destroy = true
+  force_destroy = false
 }
 
 resource "aws_s3_bucket_public_access_block" "frontend" {
