@@ -1,6 +1,6 @@
 resource "aws_ecr_repository" "backend" {
   name                 = "${var.project_name}-backend"
-  force_delete = false  
+  force_delete         = false
   image_tag_mutability = "MUTABLE"
   image_scanning_configuration {
     scan_on_push = true

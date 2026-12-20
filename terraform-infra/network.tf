@@ -95,7 +95,7 @@ resource "aws_nat_gateway" "nat" {
   subnet_id     = aws_subnet.public_1.id
   tags          = { Name = "${var.project_name}-nat-gw" }
 
-  
+
   depends_on = [aws_internet_gateway.gw]
 }
 

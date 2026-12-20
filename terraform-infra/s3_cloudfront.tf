@@ -1,5 +1,5 @@
 resource "aws_s3_bucket" "frontend" {
-  bucket        = "${var.project_name}-frontend-dist-${var.aws_region}" 
+  bucket        = "${var.project_name}-frontend-dist-${var.aws_region}"
   force_destroy = false
 }
 
@@ -41,7 +41,7 @@ resource "aws_cloudfront_distribution" "s3_distribution" {
     custom_origin_config {
       http_port              = 80
       https_port             = 443
-      origin_protocol_policy = "http-only" 
+      origin_protocol_policy = "http-only"
       origin_ssl_protocols   = ["TLSv1.2"]
     }
   }
@@ -68,7 +68,7 @@ resource "aws_cloudfront_distribution" "s3_distribution" {
 
     forwarded_values {
       query_string = true
-      headers      = ["Authorization", "Host"] 
+      headers      = ["Authorization", "Host"]
       cookies { forward = "all" }
     }
   }

@@ -5,8 +5,8 @@ resource "aws_db_subnet_group" "main" {
 }
 
 resource "aws_db_instance" "mysql" {
-  identifier         = "${var.project_name}-mysql"
-  instance_class     = "db.t3.micro"
+  identifier     = "${var.project_name}-mysql"
+  instance_class = "db.t3.micro"
 
   snapshot_identifier = "ecommerce"
 
