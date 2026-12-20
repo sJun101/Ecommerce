@@ -30,3 +30,8 @@ Thumbs.db
 # 忽略 AWS 私密金鑰
 *.pem
 backend/*.pem
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
