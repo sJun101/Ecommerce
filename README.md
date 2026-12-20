@@ -136,3 +136,73 @@ npm run dev
 ```
 
 
+
+---
+
+## 🏗️ 雲端架構圖與設計說明 (Architecture & Cloud Design)
+
+```mermaid
+flowchart LR
+    User["使用者"]
+
+    subgraph Edge["邊緣與入口層"]
+        CF["Amazon CloudFront<br/>統一 HTTPS 入口與路由分流"]
+        S3FE["Amazon S3<br/>React / Vite 前端 (OAC)"]
+    end
+
+    subgraph App["應用運算層 (Private Subnet)"]
+        ALB["Application Load Balancer<br/>Health check: /actuator/health"]
+        ECS["Amazon ECS Fargate<br/>Spring Boot 後端"]
+        ASG["ECS Service Auto Scaling<br/>CPU 70% Target Tracking (1~4 Tasks)"]
+    end
+
+    subgraph Data["資料與密鑰層"]
+        RDS["Amazon RDS MySQL<br/>Private Subnet"]
+        SM["AWS Secrets Manager<br/>DB 密碼"]
+    end
+
+    subgraph Delivery["CI/CD 與 IaC"]
+        GHA["GitHub Actions"]
+        ECR["Amazon ECR<br/>Backend Image"]
+        TF["Terraform"]
+        TFState["Amazon S3<br/>Remote State + Lockfile"]
+    end
+
+    CW["Amazon CloudWatch<br/>Logs 與 5 項核心 Alarms"]
+
+    User -->|"HTTPS"| CF
+    CF -->|"靜態資源"| S3FE
+    CF -->|"/api/* 轉發"| ALB
+    ALB -->|"Port 8080"| ECS
+    ECS --> RDS
+    SM -->|"ECS secrets 注入"| ECS
+    ASG -->|"動態調整 Task 數量"| ECS
+
+    GHA -->|"Build / Push Image"| ECR
+    ECR --> ECS
+    GHA -->|"同步前端並清除快取"| S3FE
+    TF -->|"管理 AWS 基礎設施"| App
+    TF --> TFState
+
+    ECS --> CW
+    ALB --> CW
+    RDS --> CW
+```
+
+### 整體架構
+前端 React 應用部署在 Amazon S3（透過 OAC 封鎖公開存取），並以 Amazon CloudFront 作為統一的 HTTPS 入口：一般頁面請求由 S3 提供，/api/* 路徑則透過第二個 Origin 轉發至 Application Load Balancer（ALB），解決前後端分離下的跨網域與 Mixed Content 問題。後端 Spring Boot 以 Docker Image 存放在 Amazon ECR，運行於 Private Subnet 的 Amazon ECS Fargate；資料庫採用位於 Private Subnet 的 Amazon RDS MySQL，僅開放 ECS 安全群組連線。
+
+### 為什麼選 ECS Fargate
+本專案聚焦於容器化部署、負載平衡、IaC 與 CI/CD 流程自動化，而非底層作業系統維運。採用 Fargate 免去 EC2 主機修補（Patching）與容量規劃負擔，能專注於 Task Definition、ALB 健康檢查（/actuator/health）與服務監控；其取捨是對底層主機控制權較低，若未來面臨長期高穩定負載且需精細成本最佳化時，可再評估導入 EC2 Capacity Provider 或 Savings Plans。
+
+### 安全與密鑰管理
+* **最小權限與密鑰注入**：資料庫密碼存放於 AWS Secrets Manager，透過 ECS Task Execution Role（僅授予單一 Secret 的 secretsmanager:GetSecretValue 權限）在容器啟動時以 secrets 機制動態注入，消除環境變數明文外洩風險。
+* **網路隔離與 IaC 狀態安全**：ECS 與 RDS 皆部署於 Private Subnet；Terraform State 集中存放於啟用版本控制、加密與原生鎖定（use_lockfile）的 S3 Remote Backend，避免狀態檔遺失或多人併發衝突。
+
+### 擴展與可觀測性
+* **彈性自動擴展**：為 ECS Service 配置 Target Tracking Auto Scaling（目標平均 CPU 使用率 70%，Task 數量範圍 1～4），並在 Terraform 中設定 lifecycle { ignore_changes = [desired_count] }，避免後續 	erraform apply 覆寫自動擴展後的實例數。
+* **主動監控與告警**：透過 CloudWatch 集中收集容器日誌，並建立 5 項關鍵告警指標（ECS CPU/Memory 使用率、ALB Target 5XX 錯誤數、RDS CPU 使用率與剩餘儲存空間），在異常影響使用者前主動預警。
+
+### 設計取捨與未來演進
+* **TLS 終止策略**：目前因未綁定自有網域，採用 CloudFront 預設憑證提供對外 HTTPS，CloudFront 至 ALB 內網段採 HTTP 傳輸；若導入正式商用網域，將申請 AWS Certificate Manager（ACM）憑證並開啟 ALB HTTPS Listener，實現端對端全加密（End-to-End Encryption）。
+* **持續整合補強**：下一步將在 GitHub Actions 中納入自動化單元測試與整合測試關卡，確保每次推送皆通過驗證才觸發容器部署。
