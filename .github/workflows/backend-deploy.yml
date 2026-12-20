@@ -7,7 +7,7 @@ on:
       - 'backend/src/**'
       - 'backend/pom.xml'
       - 'backend/Dockerfile'
-      - 'backend/infra/**' # 若 Terraform 在別的資料夾，改成實際路徑
+      - 'terraform-infra/**'
       - '.github/workflows/backend-deploy.yml'
 
 jobs:
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ./backend/infra # 依實際 .tf 目錄調整；若根目錄有 .tfstate 記得先清掉
+        working-directory: ./terraform-infra
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -55,7 +55,7 @@ jobs:
           cache: 'maven'
 
       - name: Run unit tests & package
-        run: mvn -B clean verify # 移除 -DskipTests；若目前沒寫好整合測試，先確保單元測試會跑
+        run: mvn -B clean verify
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
