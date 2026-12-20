@@ -55,7 +55,7 @@ jobs:
           cache: 'maven'
 
       - name: Run unit tests & package
-        run: mvn -B clean verify
+        run: mvn -B clean verify -Dspring.profiles.active=test
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
